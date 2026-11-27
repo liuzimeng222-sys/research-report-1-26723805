@@ -1,0 +1,41 @@
+name: Build bilingual LaTeX reports
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout LaTeX sources
+        uses: actions/checkout@v6
+
+      - name: Compile English and Chinese reports with XeLaTeX
+        uses: xu-cheng/latex-action@v4
+        with:
+          root_file: |
+            report_en.tex
+            report_zh.tex
+          latexmk_use_xelatex: true
+
+      - name: Prepare submission files
+        run: |
+          mkdir -p submission
+          cp report_en.pdf 'submission/26723805-刘子萌.pdf'
+          cp report_zh.pdf 'submission/26723805-刘子萌-中文版.pdf'
+          test -s 'submission/26723805-刘子萌.pdf'
+          test -s 'submission/26723805-刘子萌-中文版.pdf'
+
+      - name: Upload downloadable PDFs
+        uses: actions/upload-artifact@v7
+        with:
+          name: Research-Report-26723805
+          path: submission/*.pdf
+          if-no-files-found: error
+          retention-days: 90

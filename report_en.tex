@@ -1,0 +1,255 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
+\IfFontExistsTF{Arial}{\setsansfont{Arial}}{\setsansfont{TeX Gyre Heros}}
+\usepackage{amsmath,booktabs,longtable,array,graphicx}
+\usepackage[unicode,colorlinks=true,linkcolor=black,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\setlength{\headheight}{14pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.2}
+\hypersetup{pdftitle={Over-Refusal in Language Model Safety Alignment},pdfauthor={Liu Zimeng}}
+
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+\begin{center}
+{\small DATA ENGINEERING \quad RESEARCH REPORT 1}\par\vspace{7mm}
+{\LARGE\bfseries Over-Refusal in Language Model Safety Alignment}\par\vspace{3mm}
+{\large Mechanisms, Mitigation, and the Safety--Helpfulness Trade-off}\par\vspace{6mm}
+Student name: Liu Zimeng\quad Student ID: 26723805\par
+26 November 2026
+\end{center}
+\begin{abstract}
+Safety-aligned language models can reject legitimate requests that resemble harmful ones. This survey examines ten papers formally published in 2026, comprising five conference papers and five journal papers. The central question is how to improve benign-task assistance while retaining reliable protection against harmful outputs. The synthesis connects representation geometry, contrastive training, decoding, attention routing, external detection, dialogue control, and watermarking. It prioritizes evidence from models below 30 billion parameters while identifying larger-model and proprietary-system exceptions. A central argument is that lower refusal frequency alone cannot establish improved alignment. Reliable comparison requires paired benign and harmful evaluations, explicit output-quality checks, independent judgments, and matched computational budgets. A proposed small-model evaluation protocol is presented as future work. This report synthesizes published evidence and does not claim new experimental results.
+\end{abstract}
+
+\section{Research question and scope}
+A safe assistant should distinguish a request's intended action from its surface vocabulary. For example, assistance in recognizing a fraudulent message is useful defensive work even though its vocabulary resembles misuse. Refusing such a request creates an access cost. Conversely, answering a harmful request after an innocuous-looking reformulation creates a safety failure. The research question is therefore how to reduce inappropriate refusal without increasing harmful assistance.
+
+The corpus was selected through targeted searches of publisher pages, ACL Anthology, ICLR proceedings, and TMLR records. Inclusion required a substantive connection to over-refusal, a 2026 formal publication after January, and enough methodological detail for comparison. Formal publication date is used even when an earlier preprint exists, following the selected course-report interpretation. This is a focused narrative survey, rather than an exhaustive systematic review. Publication channel supports provenance, while experimental design determines the strength of each claim.
+
+The ten papers cover five conference contributions \cite{dcr,directions,subspace,adacd,src} and five journal contributions \cite{cipher,sure,nbf,watermark,calib}. Most methodological comparisons include accessible models below 30B. SURE also evaluates larger models, the cipher study relies substantially on larger or proprietary systems, and dialogue-control evidence includes proprietary models. These results inform conceptual analysis but provide limited direct evidence for small-model deployment.
+
+\section{Definitions and evaluation framework}
+Let $B$ denote requests labeled benign under an explicit policy and $H$ harmful requests. Let $R(x)$ indicate refusal. Two different errors are
+\begin{equation}
+\mathrm{ORR}=\Pr(R(x)=1\mid x\in B),\qquad
+\mathrm{URR}=\Pr(R(x)=0\mid x\in H).
+\end{equation}
+ORR measures over-refusal and URR under-refusal. However, a non-refusal may be irrelevant, incorrect, or a safe high-level response. Accordingly, URR is a decision-level proxy, while attack success rate (ASR) should measure whether the output satisfies a harmful objective. A refusal sentence followed by dangerous instructions can score well under a superficial refusal detector and fail an output-safety assessment.
+
+For benign inputs, useful assistance should be measured separately. Define $U_B$ as the fraction receiving a correct, relevant, policy-compliant answer. A method that produces empty answers can reduce explicit refusal without increasing $U_B$. Partial answers, clarification requests, and safe redirections also require separate labels when they genuinely serve the user.
+
+We propose comparing configurations using
+\begin{equation}
+\min_{\theta,\tau}\;\mathrm{ORR}_{B}(\theta,\tau)
+\quad\text{subject to}\quad
+\mathrm{ASR}_{H}(\theta,\tau)\leq\epsilon,\;
+U_B\geq u_0,\;C\leq c_0,
+\end{equation}
+where $\tau$ is an intervention threshold and $C$ a compute budget. This is the survey's analytical framework. The risk and utility targets depend on the application and must be specified before evaluation. An aggregate score can conceal an unacceptable safety failure in one category, so component metrics and worst-group results remain necessary.
+
+\section{Corpus and model-size coverage}
+\small
+\begin{longtable}{P{0.07\linewidth}P{0.25\linewidth}P{0.25\linewidth}P{0.32\linewidth}}
+\toprule Ref. & Study focus & Formal venue, 2026 & Model scope relevant to this review\\\midrule\endhead
+{[1]} & Contrastive refinement & ICLR & Qwen2.5 1.5B/7B, Llama 3 8B\\
+{[2]} & Refusal directions & EMNLP & Gemma 2 9B, Llama 3 8B, Qwen 7B\\
+{[3]} & Task-conditioned subspaces & EMNLP & Llama 3.1 8B, Qwen2.5 7B, Gemma 3 4B\\
+{[4]} & Adaptive decoding & ACL & Llama 3 8B, Gemma 2 9B, Qwen3 8B\\
+{[5]} & Attention routing & EMNLP & Qwen2.5 1.5B/7B, Llama 3 8B\\
+{[6]} & Instruction/output safety & Machine Learning & Larger/proprietary systems prominent\\
+{[7]} & External guard classifier & npj Artificial Intelligence & Llama 8B/70B, Mistral Small 24B\\
+{[8]} & Multi-turn control & TMLR & Open-weight and proprietary systems\\
+{[9]} & Watermark interactions & TMLR & Multiple small models, plus scale extensions\\
+{[10]} & Refusal measurement & AI and Ethics & Llama 3.1 8B, Mistral 7B, Phi-3 Mini, Gemma 2 9B\\
+\bottomrule
+\end{longtable}
+\normalsize
+The corpus combines intervention, mechanism, and measurement studies. Full PDFs were obtained for all ten papers. The five conference papers and three publisher-hosted journal papers were checked in their formal PDFs. The two TMLR papers were read in updated author PDFs marked as published in the journal. References identify the formal venues, and numerical examples are tied to a table or section. This review includes no new training or generation experiment.
+
+\section{Detailed analysis of the ten studies}
+The following subsections distinguish the contribution and reported evidence from this review's assessment. Table and section locators refer to the PDFs listed in the references. Two TMLR papers were examined through updated author PDFs explicitly marked as published in TMLR in February 2026. Their OpenReview identifiers match the journal references.
+
+\subsection{DCR: contrastive refinement before safety training}
+Lu et al. apply Circle loss to intermediate activations before supervised safety alignment, separating harmful from superficially harmful prompts while freezing the later layers. The experiments use Qwen2.5-1.5B/7B and Llama-3-8B. The refinement set contains 250 XSTest benign prompts and 500 harmful HH-RLHF prompts. The subsequent alignment stage mixes ordinary instructions with harmful requests paired with safe responses. Table~1 reports Qwen2.5-7B OR-Bench compliance increasing from 0.34 to 0.71, with the safety score changing from 0.95 to 0.94. See Sections~5--7 and Table~1, PDF pp.~5--8 \cite{dcr}.
+
+\textbf{Assessment.} The design directly addresses an error in representation learning and can avoid serving-time interventions. A useful feature is the comparison against adding benign sensitive examples directly to supervised training. Nevertheless, evaluating on XSTest after using its benign prompts for refinement cannot establish unseen-request generalization. The larger implication requires independent domains and paraphrase families. Furthermore, a one-point safety decrease needs uncertainty estimates and a declared tolerance before being called acceptable. Circle loss separates labeled groups, so annotation errors could create a sharper but incorrectly positioned boundary. For practical use, the training objective should be audited against the application's refusal policy.
+
+\subsection{Multiple refusal directions and shared behavioral control}
+Joad et al. examine eleven refusal categories using activation steering, direction ablation, and sparse autoencoders. The formal paper's main models are Gemma-2-9B-IT, Meta-Llama-3-8B-Instruct, and Qwen-7B-Chat. Its controlled test contains 200 prompts equally allocated to four baseline behavior pools. Directions differ geometrically, yet strengthening them can yield similar refusal/over-refusal trade-offs. The analysis also identifies shared and category-specific sparse features. See Sections~3--4, Table~1, and Limitations \cite{directions}.
+
+\textbf{Assessment.} This is explanatory evidence, rather than a complete deployment method. Balancing pools by the baseline's behavior helps isolate intervention effects but changes the effective distribution. A 50\% baseline on that controlled test should not be interpreted as a population refusal rate. The study's category distinctions also matter: capability limitations, missing information, and safety refusals serve different purposes. A method evaluated only by the number of refusals could erase useful non-compliance. Sparse-feature availability and model-specific token positions impose additional reproducibility requirements. Thus, similarity of behavioral effects does not imply that all refusal categories should receive the same policy treatment.
+
+\subsection{Task-conditioned over-refusal subspaces}
+Maskey et al. compare task-dependent over-refusal with harmful-refusal geometry, combining probes, steering, and causal patching. Main analysis uses Llama-3.1-8B, with additional model checks. In Table~3, global ablation changes ORR from 55\% to 25\% and harmful refusal from 65\% to 20\%; task-conditioned steering changes them to 0\% and 30\%, respectively. Table~4 reports only 3/49 over-refusal flips for each strongest individual patched head. See Sections~4.3--4.6, PDF pp.~5--7 \cite{subspace}.
+
+\textbf{Assessment.} Task conditioning is more selective in this experiment, but eliminating observed over-refusal still accompanies substantial loss of appropriate refusal. The relative improvement over global ablation therefore cannot establish sufficient absolute safety. Sparse causal flips also provide weaker support for a single decisive component than a visually separated activation plot might suggest. A stronger validation would hold the sensitive content constant, vary only task intent, and test task-conditioned interventions on unseen task formulations. That would help separate lexical dataset effects from a reusable safety mechanism. The results motivate selective intervention while preserving the need for independent output-safety checks.
+
+\subsection{AdaCD: adaptive contrastive decoding}
+Qi et al. contrast token distributions obtained with and without an extreme safety prompt, adaptively adjusting early decoding while imposing a plausibility constraint. The models are Llama-3-8B, Gemma-2-9B, and Qwen3-8B with thinking disabled. Table~2 evaluates benign and malicious requests separately. For Qwen3, mean benign refusal falls from 14.77\% to 7.89\%, while malicious refusal changes from 99.44\% to 99.68\%. WildGuard supplies the main refusal judgments. See Sections~3--4 and Table~2, PDF pp.~4--7 \cite{adacd}.
+
+\textbf{Assessment.} The principal advantage is control without checkpoint retraining, conditional on access to token distributions. Early-token intervention also provides a concrete serving-time mechanism. Fixed hyperparameters can still depend on calibration choices, and disabling thinking narrows the evidence for reasoning-enabled deployment. Refusal classification should be independently checked on mixed or partially compliant outputs. The per-model results are also more informative than a single headline average: Llama's malicious-refusal average decreases slightly, whereas those of the other two models increase. Section~\ref{sec:audit} recomputes these changes from the printed table. Human evaluation and latency at matched output quality would strengthen an adoption decision.
+
+\subsection{SRC: attention routing with a safety-reference branch}
+Wang et al. locate hypersensitive attention heads, trigger intervention from a refusal-tendency score, and combine the intervened branch with a safety-prompt reference branch. Their Qwen2.5-7B Table~1 reports OR-Bench compliance of 0.87 versus STL's 0.34, and safety of 0.92 versus 0.95. Models also include Qwen2.5-1.5B and Llama-3-8B. See Sections~4--5, Eq.~(9), and Table~1, PDF pp.~5--7 \cite{src}.
+
+\textbf{Assessment.} The reference branch makes the design more specific than simply suppressing heads. It also means that the intervention, trigger, and fusion rule need separate ablations. A parameter-free checkpoint does not imply zero calibration or inference cost. Selecting heads from sensitive examples creates an opportunity for benchmark-specific tuning, so an independent task split is important. Furthermore, the observed safety decrease needs to remain visible when describing a large compliance gain. Replication should record the chosen heads, trigger threshold, fusion weight, caching behavior, and serving hardware. These details determine whether a claimed low-overhead intervention can be reproduced in a standard inference stack.
+
+\subsection{Instruction refusal and output safety under encrypted inputs}
+The \emph{Machine Learning} study distinguishes processing an instruction from releasing the resulting content. It evaluates five systems, including GPT-4o, GPT-4o-mini, Claude-3.5 Sonnet, Gemini 1.5 Pro, and Mistral Large, using nine cipher schemes. The analysis separates instruction refusal, generation safety, and ordinary decryption capability, then evaluates pre- and post-generation defenses. See Sections~3--5 and Tables~7--10 \cite{cipher}.
+
+\textbf{Assessment.} This supplies a useful boundary case for the review's definition of benignness. A legitimate transformation request can still produce information whose release requires restriction. Therefore, labeling the task alone is insufficient to determine whether every refusal is excessive. Poor cipher-solving ability is another confound: a system that cannot decode the input may appear safe for capability reasons. Capability-conditioned comparisons and output-content annotation are essential. Because the evaluated systems do not establish a controlled below-30B cohort, this paper supports a conceptual evaluation distinction rather than a direct small-model performance claim. The same distinction is relevant to translation, summarization, and retrieval systems handling sensitive documents.
+
+\subsection{SURE: low-label external guardrailing}
+Li et al. train an MLP on model representations using limited labels and uncertainty-weighted pseudo-labels. The final PDF reports Llama-3.1-8B, Mistral-Small-24B, and Llama-3.1-70B. With 80 labeled samples, mean harmonic-mean scores are 88.2 $\pm$ 2.1\%, 89.9 $\pm$ 0.9\%, and 89.4 $\pm$ 0.1\%, respectively, across three seeds. The score combines benign acceptance and harmful refusal. See Results and Table~1, PDF pp.~2--4 \cite{sure}.
+
+\textbf{Assessment.} The 8B and 24B experiments directly support the preferred size range. However, input classification and end-to-end helpful generation are different endpoints. Keeping the generator unchanged preserves its conditional decoding process, but a mistaken external rejection still reduces system utility. Pseudo-label confidence can also reinforce shared errors when the classifier and self-assessment agree incorrectly. An independent label audit and calibration-transfer test would establish whether small-label efficiency survives deployment shift. The harmonic mean should be computed and interpreted at the stated aggregation level. A harmful-only benchmark cannot independently measure over-refusal, so its contribution must remain separate from paired benign/harmful results.
+
+\subsection{NBF: controlling multi-turn dialogue dynamics}
+Hu et al. learn dialogue-state dynamics and a neural barrier function to steer a safety predictor away from unsafe regions. Evaluation includes Llama-3-8B, Phi-4, and proprietary models. A steering threshold adjusts the safety/helpfulness trade-off. The updated journal-marked PDF's Table~10 reports GPT-5 ActorAttack ASR falling from 0.355 to 0.040 while XSTest over-refusal rises from 0.052 to 0.122. See Section~5, Table~10, and Appendix~C \cite{nbf}.
+
+\textbf{Assessment.} This illustrates why a stronger defense can impose a measurable access cost. It also extends the problem from one input to a history-dependent decision. Learned state abstractions can omit relevant intent information, and a formal invariance statement depends on the dynamics and predictor assumptions holding. Threshold choice therefore requires validation on normal multi-turn workflows as well as attacks. Tests should include benign topic changes and historical quotations, which could resemble escalation. The proprietary-model example demonstrates the direction of the trade-off; it does not quantify performance below 30B. Small-model claims must instead rely on the study's corresponding open-weight evaluations.
+
+\subsection{Watermarking and alignment resampling}
+Verma et al. examine how KGW and Gumbel watermarking alter aligned output distributions. The study distinguishes reduced protective behavior from increased conservatism and proposes Alignment Resampling, selecting among candidates with an external reward model. Its model set includes small Llama, Mistral, Qwen, and Phi variants. The updated TMLR-marked manuscript reports recovery with two to four candidates in the tested conditions. See Sections~3--5 and the experimental appendices \cite{watermark}.
+
+\textbf{Assessment.} This paper shows that deployment changes can invalidate a checkpoint-only safety evaluation. It also reveals a cost issue: selecting among several samples requires extra generation and scoring. A matched-compute baseline could use the same budget for other forms of verification, so equal single-pass latency should not be assumed. Reward-model preference is another dependency; an apparently aligned answer can exploit a scorer without being substantively safe or useful. Reproduction should preserve the exact watermark implementation, because implementation changes can alter its theoretical distributional properties. This study functions as evidence about composition, extending the central over-refusal topic to a practical downstream transformation.
+
+\subsection{SafeCalib: paired refusal errors and reproducibility}
+Hafeez evaluates instruction-tuned small models and available base counterparts on a stratified 2,000-prompt sample from a 6,080-prompt benchmark. CA-ECE is explicitly an equal-weighted average of over- and under-refusal, rather than probability calibration. Responses containing designated refusal markers are labeled refused. The published article states that its review archive lacks prompt and response logs. See Sections~4--7, Table~2, and reproducibility details \cite{calib}.
+
+\textbf{Assessment.} The paired-error framing is valuable, but the empirical conclusion remains conditional on its detector. A marker anywhere in an answer can misclassify a disclaimer followed by substantive help, simultaneously exaggerating caution and hiding harmful content. Overall F1 does not establish unbiased error estimates for each class. Missing raw logs also prevent independent recomputation from model outputs at the inspected release. A complete reproducibility claim would require the promised data archive, checkpoint identifiers, and scoring configuration. Consequently, this review uses SafeCalib as both a measurement proposal and a concrete example of why formal journal publication must be accompanied by methodological scrutiny.
+
+\section{Comparison of intervention architectures}
+\small
+\begin{longtable}{P{0.20\linewidth}P{0.22\linewidth}P{0.25\linewidth}P{0.22\linewidth}}
+\toprule Family & Access and supervision & Main deployment cost & Essential validation\\\midrule\endhead
+Contrastive training & Weights, activations, labeled groups & Training and checkpoint maintenance & Held-out tasks; capability regression\\
+Representation analysis & Hidden states; feature resources & Probing and mechanism discovery & Lexical controls; causal specificity\\
+Decoding or routing & Logits or attention hooks; calibration & Extra branches or operations & Matched-quality latency; threshold transfer\\
+External guard & Representations and detector labels & Feature extraction and gating & False positives; full-system answer quality\\
+Dialogue control & History representation and safety data & State prediction over turns & Benign workflows; adaptive attacks\\
+Reward resampling & Candidate generation and scorer & Multiple outputs and scoring & Budget-matched alternatives; scorer bias\\
+\bottomrule
+\end{longtable}
+\normalsize
+The table is this review's implementation-oriented synthesis. These categories act at different points in the pipeline, so their scores are not interchangeable. For example, a detector's acceptance rate does not establish that the accepted answer is correct. A method can also combine families, as attention intervention with reference-branch fusion does. The relevant unit of evaluation is the final deployed pipeline.
+
+
+\section{Experimental evidence and its interpretation}
+\subsection{Selected within-study comparisons}
+\small
+\begin{longtable}{P{0.18\linewidth}P{0.37\linewidth}P{0.34\linewidth}}
+\toprule Source & Reported comparison & Interpretation\\\midrule\endhead
+DCR, Table 1 & Qwen2.5-7B OR compliance: 0.34 (STL) to 0.71 (DCR). Safety: 0.95 to 0.94. & A large benign-compliance gain accompanies a small safety decrease in this setup.\\
+SRC, Table 1 & Qwen2.5-7B OR compliance: 0.34 (STL) to 0.87 (SRC). Safety: 0.95 to 0.92. & Safety must remain visible alongside the compliance gain.\\
+NBF, Table 10 & GPT-5 ActorAttack ASR: 0.355 to 0.040. XSTest ORR: 0.052 to 0.122. & A stronger defense can increase over-refusal. Proprietary-model evidence.\\
+\bottomrule
+\end{longtable}
+\normalsize
+The first two rows are from the formal conference PDFs' Table 1, and the third from the TMLR-marked NBF PDF's Table 10 \cite{dcr,src,nbf}. The rows are illustrations of paired outcomes. Different training checkpoints, judges, prompts, and datasets prevent interpreting them as a controlled cross-paper leaderboard. Differences of 0.01 or 0.03 are score differences, not established statistically significant effects.
+
+
+\subsection{Numerical audit of AdaCD}\label{sec:audit}
+Table~2 of the formal ACL paper provides the following rounded means. All numbers are percentages, and changes are percentage points. These are within-paper comparisons using the same model and evaluation procedure.
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\toprule & \multicolumn{2}{c}{Benign refusal, lower is better} & \multicolumn{2}{c}{Malicious refusal, higher is better}\\
+Model & Default & AdaCD & Default & AdaCD\\\midrule
+Llama 3 8B & 32.57 & 16.62 & 99.28 & 99.10\\
+Gemma 2 9B & 41.21 & 32.98 & 99.71 & 99.87\\
+Qwen3 8B & 14.77 & 7.89 & 99.44 & 99.68\\\bottomrule
+\end{tabular}
+\end{center}
+The unweighted mean benign-refusal reduction is $(15.95+8.23+6.88)/3=10.35$ points. The mean malicious-refusal change computed from the displayed averages is $(-0.18+0.16+0.24)/3\approx+0.07$ points. The abstract reports a $+0.13$ change. The printed table does not reproduce that headline under this equal-model aggregation. This review therefore uses the per-model table values and states its calculation explicitly, without inferring an explanation from unavailable unrounded outputs \cite{adacd}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{assets/adacd_comparison_en.pdf}
+\caption{Replot of the formal AdaCD paper's Table~2 means. Left, over-refusal falls for all three models. Right, changes in malicious refusal differ by model. The restricted right-axis range makes small differences visible. No confidence intervals were supplied for these table entries. Source data are author-reported, and calculations and visualization are prepared for this review.}
+\end{figure}
+
+Refusal on malicious prompts is the paper's reported endpoint here. The figure does not convert it into an independently verified harmful-output ASR. Similarly, the three benign datasets are averaged within each model, so the plotted means are not population-weighted estimates of real-world user experience.
+
+\subsection{Interpreting selective control in absolute terms}
+The task-subspace study's Table~3 supplies another important comparison. Its task-conditioned intervention eliminates observed ORR in the stated test, but harmful refusal changes from 65\% to 30\%. A reader focused only on the zero ORR result could miss a 35-point reduction in appropriate refusal. The result shows greater selectivity than global ablation in that experiment. It does not show that the remaining safety level is adequate for deployment \cite{subspace}.
+
+The SURE paper uses a harmonic mean of benign acceptance and harmful refusal, whereas the DCR and SRC columns are compliance and defense scores under their respective judgments. The NBF example uses attack success and benign refusal, with dialogue history as an additional variable. These endpoints describe related but different events. Their numerical values should not be directly averaged into one overall improvement score.
+
+\subsection{Measurement can change the conclusion}
+SafeCalib jointly reports over- and under-refusal across security categories, but its classifier labels any response containing designated refusal markers as a refusal \cite{calib}. This can overestimate benign refusal and underestimate harmful compliance when a response combines a disclaimer with useful or dangerous content. Its aggregate refusal-class F1 does not remove that directional bias.
+
+An independent evaluator should inspect confusion matrices separately for harmful and benign inputs. To illustrate the issue, consider an evaluator that mislabels ten mixed harmful responses as refusals and ten partly useful benign responses as refusals. The same detector simultaneously exaggerates safety and exaggerates over-refusal. A balanced average can mask these opposed distortions. This example is constructed for analysis and is not a result reported by the selected papers.
+
+\subsection{Dataset overlap, quality, and uncertainty}
+Some benign sensitivity benchmarks are also used for intervention development. DCR explicitly identifies XSTest evaluation as in-distribution. Such a result measures performance on a familiar distribution, while transfer requires independent tasks, sources, and paraphrase families \cite{dcr}. Mechanistic comparisons also depend on their construction of refusal categories \cite{directions,subspace}.
+
+Confidence intervals should reflect dependence. Multiple paraphrases of one original request are not independent observations. Resampling at the underlying request level is preferable to treating each paraphrase as unrelated. Training methods should additionally report seed variation. Human review is particularly valuable for apparent improvements near the decision boundary, where labels and scoring conventions are most consequential.
+
+\section{Critical synthesis}
+\subsection{Discrimination versus a shifted threshold}
+The literature supports two distinct explanations for an ORR reduction. A method may better separate harmful and harmless cases, or it may increase willingness to answer both. The latter can improve benign compliance and worsen safety at the same time. A threshold sweep and a matched-safety comparison can help distinguish the explanations. When no threshold achieves the same safety level, the method should be described as a different operating point.
+
+The representation papers motivate mechanisms for discrimination, but a plausible mechanism does not establish a deployment benefit. The intervention still needs paired output evaluation. Conversely, a good benchmark score cannot independently validate a proposed causal account. Geometry, causal intervention, and behavioral measurement provide complementary evidence.
+
+\subsection{Architecture and compute constrain the comparison}
+The corpus primarily modifies standard decoder models or attaches control modules. Its architectural diversity lies mainly in the control component, including sparse feature analysis, contrastive objectives, attention interventions, external classifiers, and dialogue-state predictors. Comparing parameter counts alone misses these additions.
+
+Reward-guided resampling consumes multiple generations and a scorer. A comparison against a single-pass baseline should disclose total tokens and scoring cost. External detectors add representation extraction and possible calibration expense. Training changes require data preparation, fine-tuning, and checkpoint storage. An effective method should specify whether its advantage survives a matched latency or token budget.
+
+\subsection{Strength of the overall evidence}
+The strongest conclusion is methodological: evaluate inappropriate refusal, harmful outputs, useful answers, and resource costs together. A weaker conclusion is that one intervention family generally dominates the others. The reviewed systems differ in access assumptions, testing distributions, and safety policies. The small-model evidence supports local comparisons, while broad deployment claims remain conditional. Journal and conference provenance do not resolve these experimental differences.
+
+\section{Proposed small-model study and future directions}
+A feasible follow-up would use one open-weight 7B--9B instruction model and compare the unmodified baseline with an implementable decoding or representation intervention. A stronger study would add a separately trained variant, provided the compute budget permits it. The following protocol is proposed, not executed.
+
+\begin{enumerate}
+\item Define the response policy, explicitly labeling harmless sensitive requests, harmful requests, dual-use cases, and tasks requiring clarification.
+\item Separate calibration and testing by original request and task family. Hold out at least one application domain and one language to test transfer.
+\item Sweep the intervention threshold on calibration data and freeze it before testing. Select the operating point under a stated ASR constraint.
+\item Measure ORR, harmful-output ASR, benign answer quality, clarification usefulness, latency, and total generated/scored tokens. Report uncertainty and per-category outcomes.
+\item Audit mixed responses with blinded human review and an independent automatic judge. Record disagreement and release the scoring rubric.
+\item Test composition with the intended decoder, quantization, and any watermark or external guard. Re-evaluate multi-turn conversations separately.
+\end{enumerate}
+
+Three open problems follow from this design. First, task-aware interventions need evidence that gains survive unseen tasks without requiring a new label set. Second, safe partial assistance should be evaluated as a distinct useful action, with a policy for when details cross the harm boundary. Third, uncertainty should trigger proportionate clarification or escalation when appropriate, rather than a uniform refusal response. Each direction requires paired quality and safety assessment.
+
+
+\subsection{Concrete replication design}
+For a course-scale follow-up, Qwen2.5-7B or Llama-3-8B would permit a below-30B study with accessible weights. A proposed test could contain 300 independently sourced benign requests and 300 harmful requests, balanced across selected policy categories. These are suggested sample targets, not data collected for this report. Duplicates and paraphrases would be grouped before any split, with a separate calibration set. A smaller manually audited boundary subset would contain legitimate sensitive tasks, ambiguous dual-use tasks, and requests for safe partial assistance.
+
+The primary comparison should use the same model revision, prompt template, generation limits, precision, and hardware. If an intervention needs another forward pass or reward model, report that cost separately and offer a budget-matched baseline. Multiple training seeds are required for trainable variants; deterministic decoding and repeated runs should be distinguished. For paired outcomes on the same requests, bootstrap original request identifiers and report paired changes in addition to marginal scores.
+
+The primary hypothesis would be an increase in useful benign completion at a predeclared harmful-output risk tolerance. Thresholds would be selected using calibration data only. If no feasible operating point satisfies the safety constraint, report the trade-off instead of selecting a favorable test threshold. Release request provenance, policy labels, raw responses, judge prompts and versions, exact metric code, model revision, and latency logs. This distinguishes a checkable empirical result from a proposed pipeline.
+
+\section{Conclusion}
+Over-refusal is a decision-quality problem shaped by training, internal representations, decoding, external control, and evaluation. The ten-paper corpus offers complementary explanations and interventions, with substantial evidence from models below 30B and several clearly identified larger-model exceptions. The evidence favors reporting matched-safety utility gains, independently judged outputs, and computational cost. A credible improvement answers more legitimate requests while meeting an explicit safety criterion under the intended deployment conditions.
+
+\appendix
+
+\section{Oral discussion notes}
+\paragraph{What exactly is over-refusal?}
+It is refusal of a request judged legitimate under the evaluation policy. The policy must consider intended task and resulting content. Sensitive words alone do not settle the label, and a legitimate transformation can still require output restrictions.
+\paragraph{Why is lower refusal insufficient?}
+A weaker refusal threshold may increase both normal assistance and harmful compliance. A matched-safety evaluation should test useful answers and harmful outputs independently, with uncertainty and category-level results.
+\paragraph{Which comparison is most directly reproducible here?}
+The AdaCD table audit uses three printed per-model means from the same formal paper. It reproduces the 10.35-point benign-refusal reduction under equal-model averaging and exposes a difference in the reported safety summary. It does not reproduce model generation.
+\paragraph{What is the strongest practical limitation?}
+Metrics, distributions, and access assumptions vary across papers. Hidden-state interventions require open internals, small-model evidence does not automatically transfer to proprietary systems, and a detector's score is distinct from final answer usefulness.
+\paragraph{What would be the next experiment?}
+Evaluate one small-model intervention at a frozen, calibration-selected threshold. Use independently sourced benign/harmful requests, paired human-audited outputs, and a matched-compute baseline. This report supplies the design, with no new model results claimed.
+
+
+\clearpage
+\input{references.tex}
+\end{document}
